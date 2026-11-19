@@ -14,12 +14,11 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/huellitas/imagenes/icon.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "foregroundImage": "./assets/huellitas/Imagenes/icon.png"
       },
       "edgeToEdgeEnabled": false,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.pmsl.veterinaria_react_native"
     },
     "web": {
       "output": "static",
@@ -30,7 +29,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/huellitas/imagenes/icon.png",
+          "image": "./assets/huellitas/Imagenes/icon.png",
           "imageWidth": 250,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
@@ -41,6 +40,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "2e3be547-682d-4411-af21-cd3c25bad5e4"
+      }
     }
   }
 }
