@@ -13,14 +13,19 @@ import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
-  addDoc,
-  collection,
-  getDocs,
-  query,
-  where,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+
+import {
+  doc,
+  getDoc,
+  setDoc,
+  serverTimestamp,
 } from 'firebase/firestore';
 
-import { db } from '../services/firebase';
+import { auth, db } from '../services/firebase';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -64,155 +69,150 @@ export default function LoginScreen() {
   };
 
   const handleLogin = async () => {
-    setError('');
+  setError('');
 
-    if (!validarEmail(username)) {
-      setError('Correo inválido.');
+  if (!validarEmail(username)) {
+    setError('Correo inválido.');
+    return;
+  }
+
+  if (!validarPassword(password)) {
+    setError('La contraseña debe tener mínimo 6 caracteres, letras y números.');
+    return;
+  }
+
+  setCargando(true);
+
+  try {
+    const credencial = await signInWithEmailAndPassword(
+      auth,
+      username.trim(),
+      password
+    );
+
+    const uid = credencial.user.uid;
+
+    const referencia = doc(db, 'usuarios', uid);
+    const resultado = await getDoc(referencia);
+
+    if (!resultado.exists()) {
+      await signOut(auth);
+      setError('No se encontró el perfil del usuario.');
       return;
     }
 
-    if (!validarPassword(password)) {
-      setError(
-        'La contraseña debe tener mínimo 6 caracteres, letras y números.'
-      );
+    const userData = resultado.data();
+
+    if (userData.estado === false) {
+      await signOut(auth);
+      setError('Tu cuenta se encuentra deshabilitada.');
       return;
     }
 
-    setCargando(true);
+    const usuarioLogueado = {
+      id: uid,
+      ...userData,
+      username: userData.username || credencial.user.email,
+      email: credencial.user.email,
+      name: userData.name || username.split('@')[0],
+    };
 
-    try {
-      // ADMINISTRADOR
-      if (
-        username === 'admin@gmail.com' &&
-        password === 'pmsl123'
-      ) {
-        const adminUser = {
-          username,
-          password,
-          rol: 'admin',
-        };
+    await AsyncStorage.setItem(
+      'user',
+      JSON.stringify(usuarioLogueado)
+    );
 
-        await AsyncStorage.setItem(
-          'user',
-          JSON.stringify(adminUser)
-        );
+    router.replace('/');
 
-        router.replace('/');
+  } catch (err: any) {
+    console.error('Error en login:', err);
 
-        return;
-      }
-
-      // BUSCAR USUARIO EN FIRESTORE
-      const ref = collection(db, 'usuarios');
-
-      const filtro = query(
-        ref,
-        where('username', '==', username),
-        where('password', '==', password)
-      );
-
-      const resultado = await getDocs(filtro);
-
-      if (resultado.empty) {
-        setError('Credenciales incorrectas.');
-        return;
-      }
-
-      const usuarioFirestore = resultado.docs[0];
-
-      const userData = usuarioFirestore.data();
-
-      const nombreLimpio = username.split('@')[0];
-
-      const usuarioLogueado = {
-        id: usuarioFirestore.id,
-        ...userData,
-        name: nombreLimpio,
-      };
-
-      await AsyncStorage.setItem(
-        'user',
-        JSON.stringify(usuarioLogueado)
-      );
-
-      router.replace('/');
-
-    } catch (err) {
-      console.error('Error en login:', err);
-      setError(
-        'No se pudo conectar con Firestore.'
-      );
-    } finally {
-      setCargando(false);
+    if (
+      err.code === 'auth/invalid-credential' ||
+      err.code === 'auth/user-not-found' ||
+      err.code === 'auth/wrong-password'
+    ) {
+      setError('Correo o contraseña incorrectos.');
+    } else {
+      setError('No se pudo iniciar sesión: ' + err.message);
     }
-  };
+  } finally {
+    setCargando(false);
+  }
+};
 
   const handleRegister = async () => {
-    setError('');
+  setError('');
 
-    if (!validarEmail(username)) {
-      setError('Correo inválido.');
-      return;
+  if (!validarEmail(username)) {
+    setError('Correo inválido.');
+    return;
+  }
+
+  if (!validarPassword(password1)) {
+    setError('La contraseña debe tener mínimo 6 caracteres, letras y números.');
+    return;
+  }
+
+  if (password1 !== password2) {
+    setError('Las contraseñas no coinciden.');
+    return;
+  }
+
+  if (!termsAccepted) {
+    setError('Debes aceptar los términos y condiciones.');
+    return;
+  }
+
+  setCargando(true);
+
+  try {
+    const credencial = await createUserWithEmailAndPassword(
+      auth,
+      username.trim(),
+      password1
+    );
+
+    const uid = credencial.user.uid;
+
+    const usuarioNuevo = {
+      uid,
+      username: username.trim(),
+      email: username.trim(),
+      name: username.trim().split('@')[0],
+      rol: 'cliente',
+      estado: true,
+      fechaRegistro: serverTimestamp(),
+    };
+
+    await setDoc(doc(db, 'usuarios', uid), usuarioNuevo);
+
+    await AsyncStorage.setItem(
+      'user',
+      JSON.stringify({
+        ...usuarioNuevo,
+        id: uid,
+        fechaRegistro: null,
+      })
+    );
+
+    limpiarFormulario();
+    setMostrarRegistro(false);
+
+    router.replace('/');
+
+  } catch (err: any) {
+    console.error('Error al registrar:', err);
+
+    if (err.code === 'auth/email-already-in-use') {
+      setError('Este correo ya está registrado.');
+    } else {
+      setError('No se pudo registrar: ' + err.message);
     }
-
-    if (!validarPassword(password1)) {
-      setError(
-        'La contraseña debe tener mínimo 6 caracteres, letras y números.'
-      );
-      return;
-    }
-
-    if (password1 !== password2) {
-      setError('Las contraseñas no coinciden.');
-      return;
-    }
-
-    if (!termsAccepted) {
-      setError(
-        'Debes aceptar los términos y condiciones.'
-      );
-      return;
-    }
-
-    setCargando(true);
-
-    try {
-      const ref = collection(db, 'usuarios');
-
-      // VERIFICAR SI YA EXISTE
-      const filtro = query(
-        ref,
-        where('username', '==', username)
-      );
-
-      const resultado = await getDocs(filtro);
-
-      if (!resultado.empty) {
-        setError('Este correo ya está registrado.');
-        return;
-      }
-
-      // CREAR USUARIO
-      await addDoc(ref, {
-        username,
-        password: password1,
-        rol: 'cliente',
-      });
-
-      setMostrarRegistro(false);
-
-      limpiarFormulario();
-
-    } catch (err) {
-      console.error('Error al registrar:', err);
-
-      setError(
-        'No se pudo registrar el usuario en Firestore.'
-      );
-    } finally {
-      setCargando(false);
-    }
-  };
+  } finally {
+    setCargando(false);
+  }
+};
 
   return (
     <KeyboardAvoidingView
